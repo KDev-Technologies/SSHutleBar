@@ -1,0 +1,16 @@
+# Build output
+build/
+*.iconset/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Xcode / Swift
+*.xcuserstate
+xcuserdata/
+DerivedData/
+.build/
+.swiftpm/
