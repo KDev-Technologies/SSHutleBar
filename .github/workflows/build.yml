@@ -1,0 +1,49 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Intel runner on purpose: GitHub's macOS arm64 runners are short on capacity
+    # and jobs get dropped after 15 minutes in the queue. build.sh cross-compiles,
+    # so the app is universal either way.
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build app
+        run: ./build.sh
+
+      # Zip with ditto and upload the zip as-is: upload-artifact's own zip
+      # drops the executable bit, and the app would not launch.
+      - name: Package app
+        run: ditto -c -k --keepParent build/SshuttleBar.app SshuttleBar.zip
+
+      - name: Verify packaged app
+        run: |
+          ditto -x -k SshuttleBar.zip "$RUNNER_TEMP/check"
+          APP="$RUNNER_TEMP/check/SshuttleBar.app"
+          test -x "$APP/Contents/MacOS/SshuttleBar"
+          lipo "$APP/Contents/MacOS/SshuttleBar" -verify_arch arm64 x86_64
+          codesign --verify --strict --verbose=2 "$APP"
+
+      - name: Upload app
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          path: SshuttleBar.zip
+          archive: false
+          if-no-files-found: error
+
+      - name: Add download link to summary
+        run: echo "[Download SshuttleBar.zip](${{ steps.upload.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
