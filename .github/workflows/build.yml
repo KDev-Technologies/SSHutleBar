@@ -13,7 +13,10 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    # Intel runner on purpose: GitHub's macOS arm64 runners are short on capacity
+    # and jobs get dropped after 15 minutes in the queue. build.sh cross-compiles,
+    # so the app is universal either way.
+    runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
