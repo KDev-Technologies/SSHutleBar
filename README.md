@@ -104,6 +104,7 @@ sshuttle path.
 |---|---|
 | `~/Library/Application Support/SshuttleBar/servers.json` | Saved servers |
 | `~/Library/Application Support/SshuttleBar/askpass.sh` | Helper that shows password dialogs |
+| `~/Library/Application Support/SshuttleBar/sshuttle.pid` | PID of the running tunnel, used to stop a leftover tunnel after a crash |
 
 ## Troubleshooting
 

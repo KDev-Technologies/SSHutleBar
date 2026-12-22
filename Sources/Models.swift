@@ -58,14 +58,34 @@ final class Store: ObservableObject {
         didSet { UserDefaults.standard.set(sshuttlePath, forKey: "sshuttlePath") }
     }
 
+    /// Set when servers.json existed but could not be read; shown in the menu.
+    @Published private(set) var loadError: String?
+    /// True if an unreadable servers.json could not be moved aside: then nothing is saved over it.
+    private var saveBlocked = false
+
     var sshuttleFound: Bool {
         FileManager.default.isExecutableFile(atPath: (sshuttlePath as NSString).expandingTildeInPath)
     }
 
     private init() {
-        if let data = try? Data(contentsOf: file),
-           let list = try? JSONDecoder().decode([Server].self, from: data) {
-            servers = list
+        if FileManager.default.fileExists(atPath: file.path) {
+            do {
+                let data = try Data(contentsOf: file)
+                servers = try JSONDecoder().decode([Server].self, from: data)
+            } catch {
+                // Never let the next save overwrite a file we could not read: move it aside first.
+                let f = DateFormatter()
+                f.dateFormat = "yyyyMMdd-HHmmss"
+                let backup = Self.dir.appendingPathComponent("servers.json.broken-\(f.string(from: Date()))")
+                do {
+                    try FileManager.default.moveItem(at: file, to: backup)
+                    loadError = "servers.json не можа да се прочете. Запазен е като \(backup.lastPathComponent)"
+                } catch {
+                    saveBlocked = true
+                    loadError = "servers.json не можа да се прочете и няма да бъде презаписан: \(error.localizedDescription)"
+                }
+                NSLog("SshuttleBar: failed to load servers.json: \(error)")
+            }
         }
         let saved = UserDefaults.standard.string(forKey: "sshuttlePath") ?? ""
         sshuttlePath = saved.isEmpty ? (Store.detectSshuttle() ?? "") : saved
@@ -84,6 +104,7 @@ final class Store: ObservableObject {
     }
 
     private func save() {
+        guard !saveBlocked else { return }
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let data = try? enc.encode(servers) {

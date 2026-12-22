@@ -19,6 +19,12 @@ struct MenuContent: View {
         if !store.sshuttleFound {
             Text("⚠️ sshuttle не е намерен (brew install sshuttle)")
         }
+        if let err = store.loadError {
+            Text("⚠️ \(err)")
+            Button("Покажи папката с настройки") {
+                NSWorkspace.shared.open(Store.dir)
+            }
+        }
 
         Divider()
 

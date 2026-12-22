@@ -29,7 +29,7 @@ final class Tunnel: ObservableObject {
         if process != nil {
             // Switch servers: stop the current tunnel, then connect when it exits.
             pending = (server, sshuttlePath)
-            disconnect()
+            stopProcess()
             return
         }
 
@@ -82,6 +82,7 @@ final class Tunnel: ObservableObject {
         do {
             try p.run()
             process = p
+            Tunnel.writePidFile(p.processIdentifier)
             activeServer = server
             state = .connecting
         } catch {
@@ -91,11 +92,19 @@ final class Tunnel: ObservableObject {
     }
 
     func disconnect() {
-        guard let p = process else {
+        // An explicit disconnect also cancels a server switch that is still in progress.
+        pending = nil
+        guard process != nil else {
             state = .disconnected
             activeServer = nil
             return
         }
+        stopProcess()
+    }
+
+    /// Asks the running sshuttle to exit cleanly, escalating to SIGTERM and SIGKILL if it hangs.
+    private func stopProcess() {
+        guard let p = process else { return }
         userStopped = true
         append("■ Прекъсване…")
         p.interrupt() // SIGINT = Ctrl-C, lets sshuttle restore firewall/DNS cleanly
@@ -119,6 +128,25 @@ final class Tunnel: ObservableObject {
         let deadline = Date().addingTimeInterval(4)
         while p.isRunning && Date() < deadline { usleep(100_000) }
         if p.isRunning { p.terminate() }
+        if !p.isRunning { Tunnel.removePidFile() }
+    }
+
+    /// If the app crashed or was force-quit, the sshuttle it started keeps running (and keeps
+    /// the firewall/DNS rules in place) while a fresh launch shows "disconnected".
+    /// Called once at launch: stops such a leftover tunnel so the state is consistent again.
+    func stopOrphan() {
+        guard let text = try? String(contentsOf: Tunnel.pidFile, encoding: .utf8),
+              let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0
+        else { return }
+        defer { Tunnel.removePidFile() }
+        // The PID may have been reused by an unrelated process: only touch it if it is sshuttle.
+        guard kill(pid, 0) == 0, Tunnel.commandLine(of: pid).contains("sshuttle") else { return }
+        append("■ Спирам останал sshuttle (PID \(pid)) от предишно пускане…")
+        kill(pid, SIGINT) // lets sshuttle restore firewall/DNS cleanly
+        let deadline = Date().addingTimeInterval(4)
+        while kill(pid, 0) == 0 && Date() < deadline { usleep(100_000) }
+        if kill(pid, 0) == 0 { kill(pid, SIGTERM) }
+        append("● Старият тунел е спрян")
     }
 
     func clearLog() { log.removeAll() }
@@ -171,6 +199,7 @@ final class Tunnel: ObservableObject {
     private func finished(status: Int32) {
         if !buffer.isEmpty { ingest("\n") }
         process = nil
+        Tunnel.removePidFile()
         let name = activeServer?.name ?? ""
         activeServer = nil
         if userStopped || status == 0 {
@@ -193,6 +222,33 @@ final class Tunnel: ObservableObject {
         f.dateFormat = "HH:mm:ss"
         log.append("\(f.string(from: Date()))  \(line)")
         if log.count > 1000 { log.removeFirst(log.count - 1000) }
+    }
+
+    // MARK: - PID file
+
+    private static var pidFile: URL { Store.dir.appendingPathComponent("sshuttle.pid") }
+
+    private static func writePidFile(_ pid: pid_t) {
+        try? "\(pid)\n".write(to: pidFile, atomically: true, encoding: .utf8)
+    }
+
+    private static func removePidFile() {
+        try? FileManager.default.removeItem(at: pidFile)
+    }
+
+    /// Full command line of a process, via ps (sshuttle runs under python, so the
+    /// executable path alone does not say "sshuttle").
+    private static func commandLine(of pid: pid_t) -> String {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/ps")
+        p.arguments = ["-o", "command=", "-p", "\(pid)"]
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return "" }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return String(decoding: data, as: UTF8.self)
     }
 
     private static func installAskpass() -> String {
