@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         ensureEditMenu()
+        Tunnel.shared.stopOrphan()
         if Store.shared.servers.isEmpty {
             DispatchQueue.main.async { WindowManager.shared.showServers() }
         }
