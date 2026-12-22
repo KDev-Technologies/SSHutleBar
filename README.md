@@ -47,6 +47,21 @@ screen.
 No Xcode project is needed: the build uses `swiftc` from the Command Line
 Tools directly.
 
+## Download a build
+
+GitHub Actions builds the app on every push. Open the
+[Build workflow](https://github.com/KDev-Technologies/SSHutleBar/actions/workflows/build.yml),
+pick the latest successful run and download `SshuttleBar.zip` from
+**Artifacts** (you need to be signed in to GitHub). Move the app to
+`/Applications`, then remove the quarantine flag, because the app is only
+ad-hoc signed:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/SshuttleBar.app
+```
+
+To start a build by hand, use **Run workflow** on the same page.
+
 ## Menu bar icon
 
 | Icon | State |

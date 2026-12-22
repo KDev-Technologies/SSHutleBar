@@ -17,6 +17,16 @@ cd SshuttleBar
 ```
 Приложението се копира в `/Applications` и се стартира. В менюто горе вдясно се появява икона.
 
+## Сваляне на готов билд
+GitHub Actions билдва приложението при всеки push. Отвори
+[Build workflow-а](https://github.com/KDev-Technologies/SSHutleBar/actions/workflows/build.yml),
+избери последния успешен run и свали `SshuttleBar.zip` от **Artifacts** (трябва да си влязъл в GitHub).
+Премести приложението в `/Applications` и махни карантината, защото подписът е само ad-hoc:
+```bash
+xattr -dr com.apple.quarantine /Applications/SshuttleBar.app
+```
+За ръчно пускане на билд използвай **Run workflow** на същата страница.
+
 ## Иконата
 | Икона | Състояние |
 |---|---|
